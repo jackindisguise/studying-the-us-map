@@ -4,8 +4,8 @@
 const [LEFT, TOP, RIGHT, BOTTOM] = window.BOUNDS;
 const RATIO = (BOTTOM - TOP) / (RIGHT - LEFT);
 // Camera framing: how many times the state's own size is shown around it, and the closest it ever gets (in map units).
-const CONTEXT = 3.2;
-const CLOSEST = 220;
+// A narrow screen is framed more tightly, so that states are not too small to make out.
+const FRAMING = { wide: { context: 3.2, closest: 220 }, narrow: { context: 2.2, closest: 150 } };
 const REVEAL_MS = 1000; // how long a filled-in name is shown
 const FLASH_MS = 1100; // how long a right answer flashes before the next state; matches #flash in style.css
 const WHOLE = { x: (LEFT + RIGHT) / 2, y: (TOP + BOTTOM) / 2, w: (RIGHT - LEFT) * 1.04 };
@@ -72,7 +72,9 @@ const showSuggestions = (names) => {
 
 const closeSuggestions = () => showSuggestions([]);
 
-guess.addEventListener('input', () => showSuggestions(suggest(guess.value)));
+// A filled-in name is only there to be read.
+guess.addEventListener('beforeinput', (event) => { if (guess.classList.contains('revealed')) event.preventDefault(); });
+guess.addEventListener('input', () => { if (!guess.classList.contains('revealed')) showSuggestions(suggest(guess.value)); });
 guess.addEventListener('blur', closeSuggestions);
 guess.addEventListener('keydown', (event) => {
   if (!matches.length) return;
@@ -147,13 +149,27 @@ const flyTo = (to) => {
 };
 
 const framing = ({ center: [x, y], size: [w, h] }) => {
-  const width = Math.min(WHOLE.w, Math.max(CLOSEST, CONTEXT * Math.max(w, h / RATIO)));
+  const { context, closest } = svg.clientWidth < 600 ? FRAMING.narrow : FRAMING.wide;
+  const width = Math.min(WHOLE.w, Math.max(closest, context * Math.max(w, h / RATIO)));
   // Keep the camera over the country rather than open water.
   const clamp = (v, half, min, max) => (half * 2 >= max - min ? (min + max) / 2 : Math.min(max - half + 40, Math.max(min + half - 40, v)));
   return { x: clamp(x, width / 2, LEFT, RIGHT), y: clamp(y, (width * RATIO) / 2, TOP, BOTTOM), w: width };
 };
 
 new ResizeObserver(draw).observe(svg);
+
+// Keep the page to the part of the screen that can be seen. Some phone browsers (iOS Safari among them) lay the on-screen
+// keyboard over the page instead of resizing it, which would hide the answer box or scroll the map away.
+const viewport = window.visualViewport;
+const fitPage = () => {
+  if (viewport.scale > 1.01) return; // pinch-zoomed: leave the page alone
+  document.body.style.height = `${viewport.height}px`;
+  document.body.style.transform = viewport.offsetTop ? `translateY(${viewport.offsetTop}px)` : '';
+};
+if (viewport) {
+  viewport.addEventListener('resize', fitPage);
+  viewport.addEventListener('scroll', fitPage);
+}
 
 // ---- Game ----
 let queue = []; // states still to be asked; queue[0] is the current one
@@ -209,7 +225,7 @@ const setBusy = (on) => {
 const ask = () => {
   const state = queue[0];
   setBusy(false);
-  guess.readOnly = false;
+  guess.classList.remove('revealed');
   state.el.classList.remove('skipped');
   state.el.classList.add('target');
   svg.append(state.el); // drawn last, so its outline is on top
@@ -235,7 +251,7 @@ const giveUp = () => {
   closeSuggestions();
   guess.value = state.name;
   setBusy(true);
-  guess.readOnly = true; // the filled-in name is there to be read
+  guess.classList.add('revealed');
   say(`It’s ${state.name}.`);
   guess.focus();
   pause = setTimeout(() => {
@@ -272,7 +288,7 @@ const reset = () => {
   guess.value = '';
   closeSuggestions();
   setBusy(false);
-  guess.readOnly = false;
+  guess.classList.remove('revealed');
 };
 
 const start = () => {
@@ -371,6 +387,8 @@ const submit = (event) => {
 };
 
 $('answer').addEventListener('submit', submit);
+// Pressing these or the map must not take focus from the answer box, which would close a phone's keyboard.
+for (const el of [$('submit'), $('skip'), $('giveup'), svg]) el.addEventListener('mousedown', (event) => event.preventDefault());
 $('skip').addEventListener('click', skip);
 $('giveup').addEventListener('click', giveUp);
 $('startgame').addEventListener('click', start);
