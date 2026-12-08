@@ -59,9 +59,22 @@ The map fills the screen, and on the back it shifts up into the middle of the ar
 
 ---
 
+## Quiz
+
+A browser game for naming all 50 states in one go: [play it on GitHub Pages](https://jackindisguise.github.io/studying-the-us-map/), or open `quiz/index.html`. The map stays on screen while the camera glides to each state, shown in red.
+
+A right answer flashes the name, and the next state comes once it fades. A wrong answer keeps you on the state. **Skip** moves on and brings it back later without counting a wrong answer. **Don’t know** fills in the name and marks the state as failed; after a second the quiz moves on, and it is not asked again. Alaska is drawn at the top left and Hawaii at the bottom left, neither to scale.
+
+Typing lists the matching states above the answer box: Enter answers with the highlighted one, the arrow keys move through the list, Tab fills it in without answering, and clicking one answers with it. Answers are full state names, in any capitalization. Text that is not a state name is not counted as wrong. `npm run quiz:map` regenerates the shapes in `quiz/map.js`.
+
+`.github/workflows/pages.yml` publishes the `quiz/` folder to GitHub Pages when a change to it reaches `main`. In the repository settings, Pages must have its source set to GitHub Actions.
+
+---
+
 ## Layout
 
 - `scripts/`: data pipeline and map renderer (run everything from the package root).
+- `quiz/`: the browser quiz, as the static site that is published.
 - `data/`: committed inputs, which are the state list, the deck descriptions, cached Census/BEA/Natural Earth/Wikipedia/Wiktionary sources (`data/raw`) and the derived JSON (`pronunciation`, `records`).
 - `templates/`: the Anki card template for the *State Map* note type, in `templates/locate/` (`front.html`, `back.html` and `style.css`).
 - `docs/`: the AnkiWeb page (`ankiweb.md`) and the example images.

@@ -1,0 +1,379 @@
+// The quiz: a map that stays on screen, with the camera gliding from state to state.
+// A wrong answer stays on the state; Skip sends it to the back of the line without counting a wrong answer. "Don't know" fills in
+// the name and fails the state: it stays on screen for a moment, then the next one is asked, and it is not asked again.
+const [LEFT, TOP, RIGHT, BOTTOM] = window.BOUNDS;
+const RATIO = (BOTTOM - TOP) / (RIGHT - LEFT);
+// Camera framing: how many times the state's own size is shown around it, and the closest it ever gets (in map units).
+const CONTEXT = 3.2;
+const CLOSEST = 220;
+const REVEAL_MS = 1000; // how long a filled-in name is shown
+const FLASH_MS = 1100; // how long a right answer flashes before the next state; matches #flash in style.css
+const WHOLE = { x: (LEFT + RIGHT) / 2, y: (TOP + BOTTOM) / 2, w: (RIGHT - LEFT) * 1.04 };
+
+const $ = (id) => document.getElementById(id);
+const svg = $('map');
+const guess = $('guess');
+
+const shapes = window.SHAPES.map((s) => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  el.setAttribute('d', s.d);
+  if (!s.quiz) el.classList.add('other');
+  svg.append(el);
+  return { ...s, el };
+});
+const states = shapes.filter((s) => s.quiz);
+const letters = (text) => text.toLowerCase().replace(/[^a-z]/g, '');
+const byName = new Map(states.map((s) => [letters(s.name), s]));
+
+// ---- Suggestions: the list above the answer box ----
+const list = $('suggestions');
+let matches = [];
+let active = -1; // the highlighted suggestion, which Enter answers
+
+// Names that start with what was typed, then names with a later word that does ("dakota"), each group alphabetical.
+const suggest = (typed) => {
+  const q = letters(typed);
+  if (!q) return [];
+  const rank = (name) => {
+    const words = name.split(' ');
+    const at = words.findIndex((_, i) => letters(words.slice(i).join('')).startsWith(q));
+    return at < 0 ? -1 : Math.min(at, 1);
+  };
+  return states.map((s) => ({ name: s.name, rank: rank(s.name) }))
+    .filter((m) => m.rank >= 0)
+    .sort((a, z) => a.rank - z.rank || a.name.localeCompare(z.name))
+    .map((m) => m.name);
+};
+
+const highlight = (index) => {
+  active = index;
+  [...list.children].forEach((item, i) => item.setAttribute('aria-selected', i === index));
+  const item = list.children[index];
+  if (item) {
+    guess.setAttribute('aria-activedescendant', item.id);
+    item.scrollIntoView({ block: 'nearest' });
+  } else guess.removeAttribute('aria-activedescendant');
+};
+
+const showSuggestions = (names) => {
+  matches = names;
+  list.replaceChildren(...names.map((name, i) => {
+    const item = document.createElement('li');
+    item.id = `suggestion-${i}`;
+    item.setAttribute('role', 'option');
+    item.textContent = name;
+    return item;
+  }));
+  list.hidden = !names.length;
+  guess.setAttribute('aria-expanded', names.length > 0);
+  list.scrollTop = 0;
+  highlight(names.length ? 0 : -1);
+};
+
+const closeSuggestions = () => showSuggestions([]);
+
+guess.addEventListener('input', () => showSuggestions(suggest(guess.value)));
+guess.addEventListener('blur', closeSuggestions);
+guess.addEventListener('keydown', (event) => {
+  if (!matches.length) return;
+  const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (move) highlight((active + move + matches.length) % matches.length);
+  else if (event.key === 'Tab' && !event.shiftKey) {
+    guess.value = matches[active]; // fill it in without answering
+    closeSuggestions();
+  } else if (event.key === 'Escape') closeSuggestions();
+  else return;
+  event.preventDefault();
+});
+// Pressing on the list must not take focus from the box, which would close the list (and a phone's keyboard).
+list.addEventListener('mousedown', (event) => event.preventDefault());
+list.addEventListener('click', (event) => {
+  const item = event.target.closest('li');
+  if (!item) return;
+  guess.value = item.textContent;
+  closeSuggestions();
+  $('answer').requestSubmit();
+});
+
+// ---- Camera ----
+let view = { ...WHOLE }; // center and the width of map that must fit on screen
+let frame = 0;
+
+// "w" is a width in map units; the viewBox is widened or heightened to the window's shape so that w x w*RATIO always fits.
+const draw = () => {
+  const aspect = svg.clientWidth / svg.clientHeight || 1 / RATIO;
+  const width = Math.max(view.w, view.w * RATIO * aspect);
+  const height = width / aspect;
+  svg.setAttribute('viewBox', `${view.x - width / 2} ${view.y - height / 2} ${width} ${height}`);
+};
+
+// Smooth zoom-and-pan (van Wijk and Nuij): far moves pull back, travel, then close in again.
+const flight = (from, to) => {
+  const rho = 1.3, rho2 = rho * rho, rho4 = rho2 * rho2;
+  const dx = to.x - from.x, dy = to.y - from.y, d2 = dx * dx + dy * dy;
+  if (d2 < 1e-6) {
+    const S = Math.log(to.w / from.w) / rho;
+    return { length: Math.abs(S), at: (t) => ({ x: from.x + t * dx, y: from.y + t * dy, w: from.w * Math.exp(rho * t * S) }) };
+  }
+  const d = Math.sqrt(d2);
+  const b0 = (to.w ** 2 - from.w ** 2 + rho4 * d2) / (2 * from.w * rho2 * d);
+  const b1 = (to.w ** 2 - from.w ** 2 - rho4 * d2) / (2 * to.w * rho2 * d);
+  const r0 = Math.log(Math.sqrt(b0 * b0 + 1) - b0);
+  const r1 = Math.log(Math.sqrt(b1 * b1 + 1) - b1);
+  const S = (r1 - r0) / rho;
+  return {
+    length: Math.abs(S),
+    at: (t) => {
+      const s = t * S;
+      const u = (from.w / (rho2 * d)) * (Math.cosh(r0) * Math.tanh(rho * s + r0) - Math.sinh(r0));
+      return { x: from.x + u * dx, y: from.y + u * dy, w: (from.w * Math.cosh(r0)) / Math.cosh(rho * s + r0) };
+    },
+  };
+};
+
+const flyTo = (to) => {
+  cancelAnimationFrame(frame);
+  const path = flight({ ...view }, to);
+  const duration = Math.min(1700, Math.max(600, path.length * 800));
+  let start;
+  const step = (now) => {
+    start ??= now;
+    const t = Math.min(1, (now - start) / duration);
+    view = t < 1 ? path.at(t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2) : { ...to };
+    draw();
+    if (t < 1) frame = requestAnimationFrame(step);
+  };
+  frame = requestAnimationFrame(step);
+};
+
+const framing = ({ center: [x, y], size: [w, h] }) => {
+  const width = Math.min(WHOLE.w, Math.max(CLOSEST, CONTEXT * Math.max(w, h / RATIO)));
+  // Keep the camera over the country rather than open water.
+  const clamp = (v, half, min, max) => (half * 2 >= max - min ? (min + max) / 2 : Math.min(max - half + 40, Math.max(min + half - 40, v)));
+  return { x: clamp(x, width / 2, LEFT, RIGHT), y: clamp(y, (width * RATIO) / 2, TOP, BOTTOM), w: width };
+};
+
+new ResizeObserver(draw).observe(svg);
+
+// ---- Game ----
+let queue = []; // states still to be asked; queue[0] is the current one
+let tally = new Map(); // state -> { wrong, skips }, for states not named straight away
+let failed = new Set(); // given up on
+let busy = false; // an answer is being shown, and the next state has not been asked yet
+let pause = 0; // the timer that ends that
+let wrong = 0;
+let started = 0;
+let timer = 0;
+
+const shuffle = (list) => {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+};
+
+const clock = () => {
+  const s = Math.floor((Date.now() - started) / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+const say = (text, tone = '') => {
+  $('feedback').textContent = text;
+  $('feedback').className = tone;
+};
+
+const flash = (text) => {
+  const el = $('flash');
+  el.classList.remove('show');
+  el.textContent = text;
+  void el.offsetWidth; // restarts the animation
+  el.classList.add('show');
+};
+
+const stats = () => {
+  $('done').textContent = states.length - queue.length;
+  $('wrong').textContent = wrong;
+  $('time').textContent = clock();
+};
+
+// While an answer is on show, nothing can be done until the next state comes.
+const setBusy = (on) => {
+  busy = on;
+  $('submit').disabled = on;
+  $('giveup').disabled = on;
+  $('skip').disabled = on || queue.length < 2;
+};
+
+const ask = () => {
+  const state = queue[0];
+  setBusy(false);
+  guess.readOnly = false;
+  state.el.classList.remove('skipped');
+  state.el.classList.add('target');
+  svg.append(state.el); // drawn last, so its outline is on top
+  flyTo(framing(state));
+};
+
+const skip = () => {
+  if (busy || queue.length < 2) return;
+  count(queue[0], 'skips');
+  queue[0].el.classList.replace('target', 'skipped');
+  queue.push(queue.shift()); // to the back of the line
+  guess.value = '';
+  closeSuggestions();
+  say('Skipped. This one will come back.');
+  ask();
+  guess.focus();
+};
+
+const giveUp = () => {
+  const state = queue[0];
+  if (!state || busy) return;
+  failed.add(state);
+  closeSuggestions();
+  guess.value = state.name;
+  setBusy(true);
+  guess.readOnly = true; // the filled-in name is there to be read
+  say(`It’s ${state.name}.`);
+  guess.focus();
+  pause = setTimeout(() => {
+    say('');
+    guess.value = '';
+    settle('failed');
+    next();
+  }, REVEAL_MS);
+};
+
+const count = (state, key) => {
+  const entry = tally.get(state) ?? { wrong: 0, skips: 0 };
+  entry[key]++;
+  tally.set(state, entry);
+};
+
+// Takes the current state, which has been named or failed, out of the line and colors it in.
+const settle = (outcome) => {
+  queue.shift().el.classList.replace('target', outcome);
+  stats();
+};
+
+const next = () => {
+  if (queue.length) ask();
+  else finish();
+};
+
+const reset = () => {
+  clearInterval(timer);
+  clearTimeout(pause);
+  $('flash').classList.remove('show');
+  for (const s of states) s.el.classList.remove('target', 'found', 'failed', 'skipped');
+  say('');
+  guess.value = '';
+  closeSuggestions();
+  setBusy(false);
+  guess.readOnly = false;
+};
+
+const start = () => {
+  reset();
+  queue = shuffle(states);
+  tally = new Map();
+  failed = new Set();
+  wrong = 0;
+  started = Date.now();
+  timer = setInterval(stats, 500);
+  $('menu').hidden = $('results').hidden = true;
+  $('stats').hidden = $('answer').hidden = false;
+  stats();
+  ask();
+  guess.focus();
+};
+
+const showMenu = () => {
+  reset();
+  $('stats').hidden = $('answer').hidden = $('results').hidden = true;
+  $('menu').hidden = false;
+  flyTo({ ...WHOLE });
+};
+
+const cell = (text) => {
+  const td = document.createElement('td');
+  td.textContent = text;
+  return td;
+};
+
+// One row for each state that was failed or took more than one go: failures first, then the most wrong answers and skips.
+const troubleRows = () => states
+  .filter((s) => failed.has(s) || tally.has(s))
+  .map((s) => ({ name: s.name, gaveUp: failed.has(s), wrong: 0, skips: 0, ...tally.get(s) }))
+  .sort((a, z) => z.gaveUp - a.gaveUp || z.wrong - a.wrong || z.skips - a.skips || a.name.localeCompare(z.name))
+  .map((entry) => {
+    const row = document.createElement('tr');
+    const tag = document.createElement('span');
+    tag.className = `tag ${entry.gaveUp ? 'failed' : 'found'}`;
+    tag.textContent = entry.gaveUp ? 'Didn’t know' : 'Named';
+    const result = cell('');
+    result.append(tag);
+    row.append(cell(entry.name), cell(entry.wrong || '–'), cell(entry.skips || '–'), result);
+    return row;
+  });
+
+const finish = () => {
+  clearInterval(timer);
+  $('answer').hidden = true;
+  $('results').hidden = false;
+  const rows = troubleRows();
+  $('r-named').textContent = `${states.length - failed.size}/${states.length}`;
+  $('r-first').textContent = states.length - rows.length;
+  $('r-wrong').textContent = wrong;
+  $('r-time').textContent = clock();
+  $('rows').replaceChildren(...rows);
+  $('trouble').hidden = !rows.length;
+  $('perfect').hidden = rows.length > 0;
+  $('trouble').scrollTop = 0;
+  flyTo({ ...WHOLE });
+  $('again').focus();
+};
+
+const submit = (event) => {
+  event.preventDefault();
+  const state = queue[0];
+  if (busy) return; // anything typed ahead stays in the box for the next state
+  // With the list open, the answer is the highlighted suggestion.
+  const typed = letters(matches[active] ?? guess.value);
+  if (!state || !typed) return;
+  closeSuggestions();
+  const named = byName.get(typed);
+  guess.classList.remove('shake');
+  void guess.offsetWidth; // restarts the animation
+  // A typo is not counted: only the name of some state is treated as an answer.
+  if (!named) {
+    guess.classList.add('shake');
+    say('That isn’t a state name. Check the spelling.', 'bad');
+    guess.select();
+    return;
+  }
+  guess.value = '';
+  if (named !== state) {
+    wrong++;
+    count(state, 'wrong');
+    guess.classList.add('shake');
+    say(`Not ${named.name}. Try again.`, 'bad');
+    stats();
+    return;
+  }
+  say(`Yes, ${state.name}.`, 'good');
+  flash(state.name);
+  settle('found');
+  setBusy(true);
+  pause = setTimeout(next, FLASH_MS);
+};
+
+$('answer').addEventListener('submit', submit);
+$('skip').addEventListener('click', skip);
+$('giveup').addEventListener('click', giveUp);
+$('startgame').addEventListener('click', start);
+$('quit').addEventListener('click', showMenu);
+$('again').addEventListener('click', start);
+draw();

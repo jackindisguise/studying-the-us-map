@@ -16,7 +16,8 @@
 		"apkg": "npm run apkg:build && npm run apkg:describe",
 		"apkg:build": "node scripts/build-apkg.js",
 		"apkg:describe": "node scripts/add-deck-descriptions.js",
-		"examples": "node scripts/build-examples.js"
+		"examples": "node scripts/build-examples.js",
+		"quiz:map": "node scripts/build-quiz-map.js"
 	},
 	"dependencies": {
 		"anki-apkg-export": "^5.0.0",

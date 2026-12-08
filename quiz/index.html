@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
+		/>
+		<title>Name the 50 States</title>
+		<link rel="stylesheet" href="style.css" />
+	</head>
+	<body>
+		<header>
+			<strong>Name the 50 States</strong>
+			<span class="stats" id="stats" hidden>
+				<span><b id="done">0</b>/50</span>
+				<span>Wrong: <b id="wrong">0</b></span>
+				<span id="time">0:00</span>
+				<button type="button" id="quit">Quit</button>
+			</span>
+		</header>
+
+		<main>
+			<svg id="map" role="img" aria-label="Map of the United States"></svg>
+			<div id="flash" aria-hidden="true"></div>
+
+			<section class="panel" id="menu">
+				<h1>Name the States</h1>
+				<p>
+					A state lights up in red. Type its name and press Enter, or skip it
+					and it comes back later.
+				</p>
+				<button type="button" class="primary" id="startgame">Start</button>
+			</section>
+
+			<section class="panel" id="results" hidden>
+				<h1>All 50 done</h1>
+				<dl class="scores">
+					<div>
+						<dt>Named</dt>
+						<dd id="r-named"></dd>
+					</div>
+					<div>
+						<dt>First try</dt>
+						<dd id="r-first"></dd>
+					</div>
+					<div>
+						<dt>Wrong answers</dt>
+						<dd id="r-wrong"></dd>
+					</div>
+					<div>
+						<dt>Time</dt>
+						<dd id="r-time"></dd>
+					</div>
+				</dl>
+				<div class="trouble" id="trouble">
+					<table>
+						<thead>
+							<tr>
+								<th scope="col">State</th>
+								<th scope="col">Wrong</th>
+								<th scope="col">Skips</th>
+								<th scope="col">Result</th>
+							</tr>
+						</thead>
+						<tbody id="rows"></tbody>
+					</table>
+				</div>
+				<p id="perfect">A perfect run: every state on the first try.</p>
+				<button type="button" class="primary" id="again">Play again</button>
+			</section>
+		</main>
+
+		<form id="answer" autocomplete="off" hidden>
+			<div id="feedback" role="status"></div>
+			<div class="row">
+				<div class="field">
+					<ul
+						id="suggestions"
+						role="listbox"
+						aria-label="Matching states"
+						hidden
+					></ul>
+					<input
+						id="guess"
+						type="text"
+						placeholder="Which state is this?"
+						aria-label="State name"
+						role="combobox"
+						aria-controls="suggestions"
+						aria-expanded="false"
+						aria-autocomplete="list"
+						autocomplete="off"
+						autocorrect="off"
+						autocapitalize="words"
+						spellcheck="false"
+						enterkeyhint="go"
+					/>
+				</div>
+				<button type="submit" class="primary" id="submit">Answer</button>
+				<button type="button" id="skip">Skip</button>
+				<button type="button" id="giveup">Don’t know</button>
+			</div>
+		</form>
+
+		<script src="map.js"></script>
+		<script src="quiz.js"></script>
+	</body>
+</html>
