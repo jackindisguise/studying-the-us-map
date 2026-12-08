@@ -54,7 +54,7 @@ form { padding: 8px 16px 14px; background: #fff; border-top: 1px solid #c9d2da; 
 #feedback.good { color: #2e7d32; }
 #feedback.bad { color: #c0341d; }
 .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 640px; margin: 0 auto; }
-#guess[readonly] { background: #efe8f6; border-color: #8a68aa; }
+#guess.revealed { background: #efe8f6; border-color: #8a68aa; }
 /* On a narrow screen the answer box gets a line to itself, above the buttons. */
 @media (max-width: 500px) { .row .field { flex-basis: 100%; } }
 .field { position: relative; flex: 1; min-width: 0; }
@@ -65,3 +65,25 @@ form { padding: 8px 16px 14px; background: #fff; border-top: 1px solid #c9d2da; 
 #suggestions li[aria-selected="true"] { background: #2f6fbd; color: #fff; }
 .shake { animation: shake .35s; }
 @keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+
+/* Phones and other small screens, where the on-screen keyboard takes much of the height: the map gets everything but one line
+   of scores and one line of controls. Feedback floats over the map, and suggestions are a single row to swipe through.
+   The keyboard's own Go key answers, so there is no Answer button. */
+@media (max-width: 600px), (max-height: 500px) {
+  header { padding: 4px 8px; font-size: 14px; }
+  header:has(#stats:not([hidden])) > strong { display: none; }
+  .stats { flex: 1; justify-content: space-between; }
+  .stats button { padding: 1px 10px; }
+  form { position: relative; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
+  #feedback { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); width: fit-content; max-width: calc(100% - 16px); min-height: 0; margin: 0 auto; padding: 2px 12px; border-radius: 14px; background: rgba(255, 255, 255, .94); font-size: 14px; pointer-events: none; }
+  #feedback:empty { display: none; }
+  .row { flex-wrap: nowrap; gap: 6px; }
+  .row .field { position: static; flex-basis: 0; }
+  .row button { padding: 6px 10px; font-size: 14px; white-space: nowrap; }
+  #submit { display: none; }
+  #suggestions { display: flex; gap: 6px; bottom: 100%; max-height: none; overflow-x: auto; overflow-y: hidden; padding: 6px; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+  #suggestions li { flex: none; padding: 6px 14px; border-radius: 18px; background: #e8edf3; }
+  #suggestions li[aria-selected="true"] { background: #2f6fbd; }
+  #flash { font-size: clamp(32px, 11vw, 56px); -webkit-text-stroke-width: 7px; }
+  .panel { padding: 16px; }
+}

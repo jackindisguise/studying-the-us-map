@@ -65,7 +65,7 @@ A browser game for naming all 50 states in one go: [play it on GitHub Pages](htt
 
 A right answer flashes the name, and the next state comes once it fades. A wrong answer keeps you on the state. **Skip** moves on and brings it back later without counting a wrong answer. **Don’t know** fills in the name and marks the state as failed; after a second the quiz moves on, and it is not asked again. Alaska is drawn at the top left and Hawaii at the bottom left, neither to scale.
 
-Typing lists the matching states above the answer box: Enter answers with the highlighted one, the arrow keys move through the list, Tab fills it in without answering, and clicking one answers with it. Answers are full state names, in any capitalization. Text that is not a state name is not counted as wrong. `npm run quiz:map` regenerates the shapes in `quiz/map.js`.
+Typing lists the matching states above the answer box: Enter answers with the highlighted one, the arrow keys move through the list, Tab fills it in without answering, and clicking one answers with it. On a small screen the layout shrinks to leave room for the keyboard: the suggestions become one row to swipe through, and the keyboard’s Go key answers. Answers are full state names, in any capitalization. Text that is not a state name is not counted as wrong. `npm run quiz:map` regenerates the shapes in `quiz/map.js`.
 
 `.github/workflows/pages.yml` publishes the `quiz/` folder to GitHub Pages when a change to it reaches `main`. In the repository settings, Pages must have its source set to GitHub Actions.
 
